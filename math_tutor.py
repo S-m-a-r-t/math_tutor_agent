@@ -36,9 +36,12 @@ def log_failure(stage, request_id, error, elapsed_ms=None):
     status = getattr(error, "status_code", None)
     if not isinstance(status, int):
         status = getattr(error, "code", None)
+    module_name = (error.name or "") if isinstance(error, ModuleNotFoundError) else ""
     LOGGER.error(
-        "request_id=%s stage=%s event=failed error_type=%s provider_status=%s elapsed_ms=%s",
+        "request_id=%s stage=%s event=failed error_type=%s missing_module=%s "
+        "provider_status=%s elapsed_ms=%s",
         request_id, stage, type(error).__name__,
+        module_name if re.fullmatch(r"[A-Za-z0-9_.]+", module_name) else "-",
         status if isinstance(status, int) else "-",
         elapsed_ms if elapsed_ms is not None else "-",
     )

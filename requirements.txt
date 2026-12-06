@@ -1,3 +1,4 @@
-streamlit>=1.39
-langchain-google-genai>=4
-python-dotenv>=1.0
+streamlit==1.68.0
+langchain-google-genai==4.5.4
+pydantic==2.14.4
+python-dotenv==1.2.4
