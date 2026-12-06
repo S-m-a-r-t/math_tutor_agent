@@ -166,7 +166,7 @@ def make_live_tutor(api_key):
     connection = {
         "google_api_key": api_key,
         "vertexai": False,
-        "timeout": 30,
+        "timeout": 60,
         "max_retries": 1,
     }
     judge_chat = ChatGoogleGenerativeAI(
