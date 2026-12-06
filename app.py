@@ -9,6 +9,7 @@ from math_tutor import (
     log_failure,
     make_live_tutor,
     new_request_id,
+    provider_status,
 )
 
 
@@ -63,7 +64,10 @@ if question and question.strip():
     except Exception as error:
         if "tutor" not in st.session_state:
             log_failure("initialization", request_id, error)
-        st.error(f"The tutor could not respond. Try again. Reference: {request_id}")
+        if provider_status(error) == 503:
+            st.error(f"Gemini is temporarily unavailable. Try again in a moment. Reference: {request_id}")
+        else:
+            st.error(f"The tutor could not respond. Try again. Reference: {request_id}")
     else:
         st.session_state.transcript.extend((("user", question), ("assistant", reply)))
         show_message("assistant", reply)

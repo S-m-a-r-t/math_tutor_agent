@@ -32,10 +32,15 @@ def new_request_id():
     return uuid4().hex[:12]
 
 
-def log_failure(stage, request_id, error, elapsed_ms=None):
+def provider_status(error):
     status = getattr(error, "status_code", None)
     if not isinstance(status, int):
         status = getattr(error, "code", None)
+    return status if isinstance(status, int) else None
+
+
+def log_failure(stage, request_id, error, elapsed_ms=None):
+    status = provider_status(error)
     module_name = (error.name or "") if isinstance(error, ModuleNotFoundError) else ""
     LOGGER.error(
         "request_id=%s stage=%s event=failed error_type=%s missing_module=%s "
@@ -146,9 +151,6 @@ def load_gemini_key():
     settings = dotenv_values(env_path, encoding="utf-8-sig")
     return (
         settings.get("GEMINI_API_KEY")
-        or settings.get("GOOGLE_API_KEY")
-        or os.getenv("GEMINI_API_KEY")
-        or os.getenv("GOOGLE_API_KEY")
     )
 
 
@@ -169,25 +171,27 @@ def make_live_tutor(api_key):
     connection = {
         "google_api_key": api_key,
         "vertexai": False,
-        "timeout": 60,
+        "timeout": 90,
         "max_retries": 1,
     }
     judge_chat = ChatGoogleGenerativeAI(
         model=JUDGE_MODEL, **connection
     )
     tutor_chat = ChatGoogleGenerativeAI(
-        model=TUTOR_MODEL, thinking_level="medium", **connection
+        model=TUTOR_MODEL, thinking_level="low", **connection
     )
     judge = judge_chat.with_structured_output(GuardrailVerdict, method="json_schema")
     tutor_model = tutor_chat.with_structured_output(TutorReply, method="json_schema")
     LOGGER.debug("event=gemini_initialized judge_model=%s tutor_model=%s", JUDGE_MODEL, TUTOR_MODEL)
-    return MathTutor(tutor_model, judge=judge)
+    fallback_model = judge_chat.with_structured_output(TutorReply, method="json_schema")
+    return MathTutor(tutor_model, judge=judge, fallback_model=fallback_model)
 
 
 class MathTutor:
-    def __init__(self, model, *, judge):
+    def __init__(self, model, *, judge, fallback_model=None):
         self.model = model
         self.judge = judge
+        self.fallback_model = fallback_model
         self.history = deque(maxlen=12)
         self.problem_memory = ""
 
@@ -237,7 +241,16 @@ class MathTutor:
 
         instructions = f"{SYSTEM_PROMPT}\nSelected tutoring mode: {TUTOR_MODES[mode]}"
         messages = [("system", instructions), *conversation]
-        result = invoke_stage("tutor", self.model, messages, request_id)
+        try:
+            result = invoke_stage("tutor", self.model, messages, request_id)
+        except Exception as error:
+            if provider_status(error) != 503 or self.fallback_model is None:
+                raise
+            LOGGER.warning(
+                "request_id=%s event=tutor_fallback primary_model=%s fallback_model=%s",
+                request_id, TUTOR_MODEL, JUDGE_MODEL,
+            )
+            result = invoke_stage("tutor_fallback", self.fallback_model, messages, request_id)
         if result.status == "off_topic":
             return DECLINE, "tutor_reject"
         if result.status not in {"math", "clarify"}:
