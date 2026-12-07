@@ -1,0 +1,171 @@
+/* Layout follows Streamlit's native chat and widget structure. */
+:root {
+    --ink: #211b38;
+    --muted: #554e69;
+    --accent: #5e3c9d;
+    --rule: #e5dff0;
+    --paper: #f8f6fc;
+}
+
+[data-testid="stMainBlockContainer"] {
+    max-width: 880px;
+    padding-top: 3.9rem;
+    padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+.tutor-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    min-height: 238px;
+    padding: clamp(1.75rem, 7vw, 3.5rem);
+    border: 1px solid #ded2f0;
+    border-radius: 1.65rem;
+    background: linear-gradient(115deg, #faf6ff 24%, #eee4fa 74%, #e8dcfb);
+    box-shadow: 0 16px 46px -32px #51347c70;
+}
+
+.tutor-hero__copy {
+    position: relative;
+    z-index: 1;
+    max-width: 29rem;
+}
+
+.tutor-hero h1 {
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(2.65rem, 7.2vw, 4.5rem);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -.065em;
+}
+
+.tutor-hero p {
+    max-width: 22rem;
+    margin: .85rem 0 0;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.tutor-hero__graph {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 auto;
+    width: 44%;
+    background-image:
+        linear-gradient(#8161b829 1px, transparent 1px),
+        linear-gradient(90deg, #8161b829 1px, transparent 1px);
+    background-size: 23px 23px;
+    mask-image: linear-gradient(90deg, transparent, #000 33%);
+}
+
+.tutor-hero__graph::before,
+.tutor-hero__graph::after {
+    content: "";
+    position: absolute;
+    border: 1px solid #8d70bb70;
+    border-radius: 50%;
+    width: clamp(13rem, 32vw, 19rem);
+    aspect-ratio: 1;
+    right: -3.75rem;
+    top: -2.75rem;
+    background: #b69ad725;
+}
+
+.tutor-hero__graph::after {
+    right: -1.5rem;
+    top: -1.5rem;
+    background: transparent;
+    border-color: #8d70bb52;
+}
+
+.st-key-tutor_controls {
+    padding: .9rem 1rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    background: #fff;
+}
+
+.st-key-tutor_controls [data-testid="stWidgetLabel"] p {
+    color: var(--muted);
+    font-weight: 650;
+}
+
+.st-key-tutor_controls button {
+    min-height: 2.4rem;
+}
+
+.st-key-new_chat button {
+    border-radius: .7rem;
+    border-color: var(--rule);
+}
+
+[data-testid="stChatMessage"] {
+    padding: .85rem 1rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    background: #fff;
+}
+
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    background: #f0e9fa;
+}
+
+[data-testid="stChatMessageContent"] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+[data-testid="stChatMessageContent"] > div > div {
+    max-width: 100%;
+}
+
+[data-testid="stChatMessageContent"] pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+[data-testid="stChatMessageContent"] .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: .2rem;
+}
+
+[data-testid="stChatInput"] {
+    border-radius: 1rem;
+    box-shadow: 0 8px 22px -15px #50337970;
+}
+
+[data-testid="stBottomBlockContainer"] {
+    max-width: 880px;
+    padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+@media (max-width: 560px) {
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 3.25rem;
+    }
+
+    .tutor-hero {
+        min-height: 184px;
+        border-radius: 1.25rem;
+    }
+
+    .tutor-hero__graph {
+        opacity: .4;
+    }
+
+    .st-key-tutor_controls [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap;
+        gap: .55rem;
+    }
+
+    [data-testid="stChatMessage"] {
+        padding: .7rem;
+    }
+}
