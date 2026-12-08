@@ -6,8 +6,8 @@ A math-only AI tutor for students, built with Streamlit, LangChain, and the Gemi
 
 1. **Local scope check.** Python regular expressions catch clear off-topic requests and direct requests for code. A question can still reach the judge if it merely mentions or quotes programming language.
 2. **Scope judge.** Gemini 3.1 Flash-Lite reads the current message and its math context. LangChain and Pydantic require a structured Boolean verdict, `is_math`. The tutor runs only after a `true` verdict. Requests that mix math with an unrelated task are declined, as are requests to write or debug code that performs a calculation.
-3. **Math tutor.** Gemini 3.8 Flash uses low thinking effort in the current configuration. It returns a structured status, a student-facing reply, and a short summary of the active problem. Streamlit renders the reply as Markdown with LaTeX for fractions and equations.
-4. **Temporary outage fallback.** If the primary tutor returns HTTP 503, the app tries Gemini 3.1 Flash-Lite with the same tutoring instructions and context. The scope judge still has to approve the request first.
+3. **Math tutor.** Gemini 4 Hydrogen uses low thinking effort in the current configuration. It returns a structured status, a student-facing reply, and a short summary of the active problem. Streamlit renders the reply as Markdown with LaTeX for fractions and equations.
+4. **Temporary outage fallback.** If the primary tutor returns HTTP 503, the app retries up to three times after delays of roughly 1, 2, and 4 seconds plus jitter. If the primary still returns 503, the app makes one attempt with Gemini 3.5 Flash-Lite using the same tutoring instructions and context. The scope judge retries a 503 twice with backoff, then tries Flash-Lite 3.5 for a structured verdict. Either tutor model still requires an approved verdict.
 
 The tutor keeps the six most recent accepted exchanges and a short summary of the active problem. The summary carries forward confirmed facts, units, student work, and open clarifying questions when older turns leave the conversation window. **New chat** clears the transcript and memory. Memory belongs to the current session, with no database or cross-session history.
 
@@ -79,7 +79,7 @@ $env:MATH_TUTOR_LOG_LEVEL = "DEBUG"
 | --- | --- |
 | Missing Gemini key | Check `.env` locally. For Community Cloud, check that GEMINI_API_KEY is a top-level TOML entry in the deployed app’s Secrets settings. |
 | `ModuleNotFoundError` | Check `missing_module` in the server log and confirm the host installed the repository's `requirements.txt`. |
-| `provider_status=503` | Gemini is temporarily unavailable. Look for `event=tutor_fallback` and the result of `stage=tutor_fallback`. |
+| `provider_status=503` | Gemini is temporarily unavailable. Look for `event=retry` and, if the primary exhausts its retries, `event=tutor_fallback`. |
 | Slow but successful reply | Compare `stage=judge` and `stage=tutor` timings. Approved questions make two sequential model calls. |
 
 A useful next improvement is a repeatable benchmark for latency and tutoring quality. Run the same prompts several times for each thinking setting, track the judge and tutor separately, and check math accuracy, clarification, and scope decisions before choosing a setting.

@@ -7,12 +7,16 @@ import os
 import re
 from collections import deque
 from pathlib import Path
-from time import perf_counter
+from random import uniform
+from time import perf_counter, sleep
 from uuid import uuid4
 
 LOGGER = logging.getLogger("math_tutor")
 JUDGE_MODEL = "gemini-3.1-flash-lite"
-TUTOR_MODEL = "gemini-3.8-flash"
+TUTOR_MODEL = "gemini-4-hydrogen"
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
+JUDGE_RETRY_DELAYS = (1, 2)
+TUTOR_RETRY_DELAYS = (1, 2, 4)
 
 
 def configure_logging():
@@ -52,18 +56,27 @@ def log_failure(stage, request_id, error, elapsed_ms=None):
     )
 
 
-def invoke_stage(stage, runnable, messages, request_id):
+def invoke_stage(stage, runnable, messages, request_id, *, retry_delays=()):
     started = perf_counter()
-    try:
-        result = runnable.invoke(messages)
-    except Exception as error:
-        log_failure(stage, request_id, error, round((perf_counter() - started) * 1000))
-        raise
-    LOGGER.info(
-        "request_id=%s stage=%s event=completed elapsed_ms=%d",
-        request_id, stage, round((perf_counter() - started) * 1000),
-    )
-    return result
+    for retry, base_delay in enumerate((*retry_delays, None)):
+        try:
+            result = runnable.invoke(messages)
+        except Exception as error:
+            if provider_status(error) != 503 or base_delay is None:
+                log_failure(stage, request_id, error, round((perf_counter() - started) * 1000))
+                raise
+            delay = base_delay + uniform(0, base_delay * 0.25)
+            LOGGER.warning(
+                "request_id=%s stage=%s event=retry provider_status=503 retry=%d delay_ms=%d",
+                request_id, stage, retry + 1, round(delay * 1000),
+            )
+            sleep(delay)
+        else:
+            LOGGER.info(
+                "request_id=%s stage=%s event=completed attempts=%d elapsed_ms=%d",
+                request_id, stage, retry + 1, round((perf_counter() - started) * 1000),
+            )
+            return result
 
 
 DECLINE = "I can help with math. Want to try a math question together?"
@@ -169,6 +182,7 @@ def make_live_tutor(api_key):
     connection = {
         "google_api_key": api_key,
         "vertexai": False,
+        # One SDK attempt per call. The app handles bounded 503 retries.
         "max_retries": 1,
     }
     judge_chat = ChatGoogleGenerativeAI(
@@ -179,16 +193,24 @@ def make_live_tutor(api_key):
     )
     judge = judge_chat.with_structured_output(GuardrailVerdict, method="json_schema")
     tutor_model = tutor_chat.with_structured_output(TutorReply, method="json_schema")
-    LOGGER.debug("event=gemini_initialized judge_model=%s tutor_model=%s", JUDGE_MODEL, TUTOR_MODEL)
-    fallback_model = judge_chat.with_structured_output(TutorReply, method="json_schema")
-    return MathTutor(tutor_model, judge=judge, fallback_model=fallback_model)
+    fallback_chat = ChatGoogleGenerativeAI(model=FALLBACK_MODEL, **connection)
+    fallback_model = fallback_chat.with_structured_output(TutorReply, method="json_schema")
+    fallback_judge = fallback_chat.with_structured_output(GuardrailVerdict, method="json_schema")
+    LOGGER.debug(
+        "event=gemini_initialized judge_model=%s tutor_model=%s fallback_model=%s",
+        JUDGE_MODEL, TUTOR_MODEL, FALLBACK_MODEL,
+    )
+    return MathTutor(
+        tutor_model, judge=judge, fallback_model=fallback_model, fallback_judge=fallback_judge
+    )
 
 
 class MathTutor:
-    def __init__(self, model, *, judge, fallback_model=None):
+    def __init__(self, model, *, judge, fallback_model=None, fallback_judge=None):
         self.model = model
         self.judge = judge
         self.fallback_model = fallback_model
+        self.fallback_judge = fallback_judge
         self.history = deque(maxlen=12)
         self.problem_memory = ""
 
@@ -226,9 +248,19 @@ class MathTutor:
             ensure_ascii=False,
         )
         conversation = [*self.history, ("human", latest)]
-        verdict = invoke_stage(
-            "judge", self.judge, [("system", JUDGE_PROMPT), *conversation], request_id
-        )
+        judge_messages = [("system", JUDGE_PROMPT), *conversation]
+        try:
+            verdict = invoke_stage(
+                "judge", self.judge, judge_messages, request_id, retry_delays=JUDGE_RETRY_DELAYS
+            )
+        except Exception as error:
+            if provider_status(error) != 503 or self.fallback_judge is None:
+                raise
+            LOGGER.warning(
+                "request_id=%s event=judge_fallback primary_model=%s fallback_model=%s",
+                request_id, JUDGE_MODEL, FALLBACK_MODEL,
+            )
+            verdict = invoke_stage("judge_fallback", self.fallback_judge, judge_messages, request_id)
         is_math = getattr(verdict, "is_math", None)
         if is_math is False:
             return DECLINE, "judge_reject"
@@ -239,13 +271,15 @@ class MathTutor:
         instructions = f"{SYSTEM_PROMPT}\nSelected tutoring mode: {TUTOR_MODES[mode]}"
         messages = [("system", instructions), *conversation]
         try:
-            result = invoke_stage("tutor", self.model, messages, request_id)
+            result = invoke_stage(
+                "tutor", self.model, messages, request_id, retry_delays=TUTOR_RETRY_DELAYS
+            )
         except Exception as error:
             if provider_status(error) != 503 or self.fallback_model is None:
                 raise
             LOGGER.warning(
                 "request_id=%s event=tutor_fallback primary_model=%s fallback_model=%s",
-                request_id, TUTOR_MODEL, JUDGE_MODEL,
+                request_id, TUTOR_MODEL, FALLBACK_MODEL,
             )
             result = invoke_stage("tutor_fallback", self.fallback_model, messages, request_id)
         if result.status == "off_topic":
