@@ -149,9 +149,7 @@ def load_gemini_key():
 
     env_path = Path(__file__).resolve().with_name(".env")
     settings = dotenv_values(env_path, encoding="utf-8-sig")
-    return (
-        settings.get("GEMINI_API_KEY")
-    )
+    return os.getenv("GEMINI_API_KEY") or settings.get("GEMINI_API_KEY")
 
 
 def make_live_tutor(api_key):
@@ -268,7 +266,7 @@ def main():
     try:
         api_key = load_gemini_key()
         if not api_key:
-            parser.error("Set GEMINI_API_KEY in .env to use the tutor.")
+            parser.error("Set GEMINI_API_KEY in the environment or .env to use the tutor.")
         tutor = make_live_tutor(api_key)
     except ModuleNotFoundError:
         parser.error("Install dependencies with python -m pip install -r requirements.txt.")

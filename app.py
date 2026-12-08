@@ -36,9 +36,14 @@ st.html("""
 </section>
 """)
 
-api_key = load_gemini_key()
+try:
+    api_key = st.secrets.get("GEMINI_API_KEY")
+except FileNotFoundError:
+    api_key = None
+api_key = api_key or load_gemini_key()
+
 if not api_key:
-    st.error("Set GEMINI_API_KEY in the project’s .env file to use the tutor.")
+    st.error("Set GEMINI_API_KEY in Streamlit Secrets or in the local .env file.")
     st.stop()
 
 with st.container(key="tutor_controls"):

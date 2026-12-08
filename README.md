@@ -51,7 +51,7 @@ For the terminal tutor, run `.\.venv\Scripts\python.exe .\math_tutor.py`. Type `
    GEMINI_API_KEY = "your_gemini_api_key"
    ```
 
-   **Compatibility with the current checkout.** The current `load_gemini_key()` reads only a local `.env` file. A fresh Community Cloud deployment configured through Secrets needs an environment-variable fallback. In `math_tutor.py`, return `settings.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY")` from that function before deploying this revision. The `.env` file stays local.
+   The app reads this key directly from Streamlit Secrets. Keep the .env file local.
 3. Deploy, open the resulting URL in a private browser window, and run the checks below before sharing the link.
 
 ## Try the tutor
@@ -77,7 +77,7 @@ $env:MATH_TUTOR_LOG_LEVEL = "DEBUG"
 
 | Log or symptom | What to check |
 | --- | --- |
-| Missing Gemini key | Check `.env` locally. For Community Cloud, check the top-level TOML entry and the environment-variable fallback described above. |
+| Missing Gemini key | Check `.env` locally. For Community Cloud, check that GEMINI_API_KEY is a top-level TOML entry in the deployed app’s Secrets settings. |
 | `ModuleNotFoundError` | Check `missing_module` in the server log and confirm the host installed the repository's `requirements.txt`. |
 | `provider_status=503` | Gemini is temporarily unavailable. Look for `event=tutor_fallback` and the result of `stage=tutor_fallback`. |
 | Slow but successful reply | Compare `stage=judge` and `stage=tutor` timings. Approved questions make two sequential model calls. |
